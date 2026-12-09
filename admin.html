@@ -78,12 +78,17 @@ td.n{text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
 .chk{display:flex;gap:6px;align-items:center;font-size:14px;margin:4px 0}.chk input{width:20px;min-height:20px}
 dialog{border:0;border-radius:18px;padding:18px;background:var(--card);color:var(--ink);width:min(420px,92vw)}dialog::backdrop{background:#0007}
 .login{max-width:360px;margin:12vh auto}
+a.btn{display:inline-flex;align-items:center;text-decoration:none}
+#dmap{height:min(60vh,420px);border-radius:12px;margin:10px 0}
+.pin{width:30px;height:30px;border-radius:50% 50% 50% 0;background:#b0124f;transform:rotate(-45deg);border:3px solid #fff;box-shadow:0 4px 10px #0005}
 .toast{position:fixed;bottom:18px;inset-inline-start:50%;transform:translateX(50%);background:var(--choc);color:#fff;padding:10px 18px;border-radius:12px;z-index:50;font-weight:700}
 .demo{background:light-dark(#fff4d6,#3a2c10);border-radius:12px;padding:8px 12px;margin-bottom:12px;font-size:15px}
 @media(max-width:900px){.rail{grid-template-columns:minmax(0,1fr)}.pos{grid-template-columns:minmax(0,1fr)}.g2{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:600px){.mi{grid-template-columns:minmax(0,1fr)}.g3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media(max-width:600px){.hb h1{font-size:20px;flex-basis:100%}.mi{grid-template-columns:minmax(0,1fr)}.g3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){.slip.ring{animation:none;border-top-width:10px}}
 </style>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -149,6 +154,7 @@ function slip(o){const nx=NEXT[o.status];const ring=o.status==='new';
  return `<div class="slip ${o.status}${ring?' ring':''}"><div class="sh"><b>#${esc(o.num)}</b><span class="tag ${o.source==='web'?'web':''}">${o.source==='web'?'من الموقع':'من الكشك'}</span><span class="muted">${ago(o.createdAt)}</span></div>
  ${o.name||o.phone?`<div class="who">${esc(o.name||'')} ${o.phone?`· <a href="tel:${esc(o.phone)}" dir="ltr">${esc(o.phone)}</a>`:''}</div>`:''}
  ${o.how?`<div class="muted">${esc(o.how)}${o.address?': '+esc(o.address):''}</div>`:''}
+ ${o.loc&&isFinite(o.loc.lat)&&isFinite(o.loc.lng)?`<div class="row" style="margin:6px 0"><button class="btn sm" data-map="${o.id}">🗺 شوف عالخريطة</button><a class="btn g sm nav" href="https://www.google.com/maps/dir/?api=1&destination=${+o.loc.lat},${+o.loc.lng}" target="_blank" rel="noopener">🚗 ابدأ التوصيل</a></div>`:''}
  <ul>${(o.items||[]).map(i=>`<li><b>${i.qty}×</b> ${esc(i.name)}</li>`).join('')}</ul>${o.note?`<div class="note">${esc(o.note)}</div>`:''}
  <div class="row" style="justify-content:space-between"><span class="tot">${money(o.total)}</span><span class="muted">${o.pay?'مدفوع '+PAY[o.pay]:'غير مدفوع'}</span></div>
  <div class="row" style="margin-top:8px">${nx?`<button class="btn ${nx[2]} sm" data-st="${o.id}" data-to="${nx[0]}">${nx[1]}</button>`:''}
@@ -160,7 +166,13 @@ function vOrders(){const today=dayKey();const act=s=>D.orders.filter(o=>o.status
  return `<div class="rail">${col('new','جديد')}${col('prep','قيد التحضير')}${col('ready','جاهز')}</div>
  <h2 style="font-size:24px;margin:22px 0 8px">طلبات اليوم المنتهية (${done.length})</h2><div class="rail">${done.slice(0,30).map(slip).join('')||'<div class="empty">لسا</div>'}</div>`}
 bind.orders=()=>{};
-document.addEventListener('click',async e=>{const s=e.target.closest('[data-st]');if(s){const p={status:s.dataset.to};if(s.dataset.to==='done'){const o=D.orders.find(x=>x.id===s.dataset.st);if(o&&!o.pay)p.pay='cash'}await CL.update('orders',s.dataset.st,p);return}
+function showMap(o){const d=$('#dlg');const g=`https://www.google.com/maps/dir/?api=1&destination=${+o.loc.lat},${+o.loc.lng}`,w=`https://waze.com/ul?ll=${+o.loc.lat},${+o.loc.lng}&navigate=yes`;
+ d.innerHTML=`<h2 style="font-size:26px">#${esc(o.num)} · ${esc(o.name||'')}</h2>${o.address?`<div class="muted">${esc(o.address)}</div>`:''}<div id="dmap"></div><div class="row"><a class="btn g" href="${g}" target="_blank" rel="noopener">Google Maps</a><a class="btn" href="${w}" target="_blank" rel="noopener">Waze</a>${o.phone?`<a class="btn ghost" href="tel:${esc(o.phone)}">اتصل</a>`:''}<button class="btn ghost" data-x>إغلاق</button></div>`;
+ d.style.width='min(640px,94vw)';d.onclick=ev=>{if(ev.target.closest('[data-x]')||ev.target===d)d.close()};d.showModal();
+ if(window.L){const m=L.map('dmap').setView([o.loc.lat,o.loc.lng],16);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(m);
+  L.marker([o.loc.lat,o.loc.lng],{icon:L.divIcon({className:'',html:'<div class="pin"></div>',iconSize:[30,30],iconAnchor:[15,30]})}).addTo(m);setTimeout(()=>m.invalidateSize(),150);d.addEventListener('close',()=>m.remove(),{once:true})}}
+document.addEventListener('click',async e=>{const mp=e.target.closest('[data-map]');if(mp){const o=D.orders.find(x=>x.id===mp.dataset.map);if(o)showMap(o);return}
+ const s=e.target.closest('[data-st]');if(s){const p={status:s.dataset.to};if(s.dataset.to==='done'){const o=D.orders.find(x=>x.id===s.dataset.st);if(o&&!o.pay)p.pay='cash'}await CL.update('orders',s.dataset.st,p);return}
  const p=e.target.closest('[data-pay]');if(p){await CL.update('orders',p.dataset.pay,{pay:'cash'});toast('انسجل الدفع كاش')}});
 
 /* ---------- POS ---------- */

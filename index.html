@@ -80,6 +80,11 @@ textarea{min-height:70px;resize:vertical}
 .msg.err{background:light-dark(#fde6ec,#3d1520);color:var(--rasp2)}
 .done{text-align:center;padding:10px 0}.done h3{color:var(--ok)}.done .num{font-size:52px;font-family:Lalezar;color:var(--rasp2)}
 .wa{display:flex;align-items:center;justify-content:center;min-height:48px;margin-top:10px;border-radius:12px;background:#1f9d55;color:#fff;font-weight:800;text-decoration:none}
+.gps{width:100%;min-height:48px;border-radius:12px;border:2px solid var(--rasp);background:transparent;color:var(--rasp2);font-weight:800;cursor:pointer;margin-bottom:8px}
+.map{height:240px;border-radius:14px;border:1px solid var(--line);overflow:hidden;background:light-dark(#f3ece8,#2a1a20);display:grid;place-items:center;text-align:center;color:var(--mute);font-size:14px;padding:0}
+.map.leaflet-container{display:block}
+.pin{width:34px;height:34px;border-radius:50% 50% 50% 0;background:var(--rasp);transform:rotate(-45deg);border:3px solid #fff;box-shadow:0 4px 10px #0005}
+.pinmsg{font-size:14px;color:var(--mute);margin-top:6px}.pinmsg.ok{color:var(--ok);font-weight:700}
 .bar{display:none}
 footer{text-align:center;color:var(--mute);padding:44px 16px 20px;font-size:15px}
 footer a{color:var(--mute)}
@@ -93,6 +98,8 @@ footer a{color:var(--mute)}
 @media(max-width:600px){.hero .in{grid-template-columns:minmax(0,1fr)}.hero svg{max-height:220px}.pills{margin-bottom:10px}}
 @media(prefers-reduced-motion:no-preference){.sp{animation:fall 6s linear infinite}@keyframes fall{from{transform:translateY(-40px)}to{transform:translateY(300px)}}}
 </style>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -151,7 +158,12 @@ footer a{color:var(--mute)}
     <label for="ph">رقم التلفون</label><input id="ph" type="tel" inputmode="tel" autocomplete="tel" dir="ltr">
     <label>طريقة الاستلام</label>
     <div class="seg"><label><input type="radio" name="how" value="استلام" checked> من الكشك</label><label id="delOpt"><input type="radio" name="how" value="توصيل"> توصيل</label></div>
-    <div id="addrBox" hidden><label for="ad">العنوان</label><input id="ad" autocomplete="street-address"></div>
+    <div id="addrBox" hidden>
+     <label>موقع التوصيل</label>
+     <button type="button" class="gps" id="gps">📍 استخدم موقعي الحالي</button>
+     <div class="map" id="map"><span>أو اضغط على الخريطة لتحط الدبوس مكان بيتك</span></div>
+     <div class="pinmsg" id="pinmsg">لسا ما تحدد الموقع</div>
+     <label for="ad">تفاصيل العنوان (الحي، العمارة، الطابق)</label><input id="ad" autocomplete="street-address"></div>
     <label for="nt">ملاحظات (اختياري)</label><textarea id="nt" placeholder="مثلاً: بدون مكسرات، زيادة صوص"></textarea>
     <button class="send" id="send" type="submit">أرسل الطلب</button>
     <div id="msg" role="status"></div>
@@ -200,7 +212,23 @@ document.addEventListener('click',e=>{
  const a=e.target.closest('[data-add]');if(a){const k=a.dataset.add+'|'+(sel[a.dataset.add]||0);if(!all[k])return;cart[k]=(cart[k]||0)+1;render();a.textContent='انضاف ✓';a.classList.add('did');clearTimeout(a._t);a._t=setTimeout(()=>{a.textContent='أضف للطلب';a.classList.remove('did')},1100);return}
  const b=e.target.closest('[data-d]');if(b){const k=b.dataset.k;cart[k]=(cart[k]||0)+ +b.dataset.d;if(cart[k]<=0)delete cart[k];render()}
 });
-document.querySelectorAll('input[name=how]').forEach(r=>r.addEventListener('change',()=>{$('#addrBox').hidden=document.querySelector('input[name=how]:checked').value!=='توصيل'}));
+let pos=null,map=null,mk=null;
+const CENTER=CONFIG.mapCenter||[31.9,35.2];
+function setPin(lat,lng,acc){pos={lat:+lat.toFixed(6),lng:+lng.toFixed(6)};
+ if(map){const ic=L.divIcon({className:'',html:'<div class="pin"></div>',iconSize:[34,34],iconAnchor:[17,34]});
+  if(mk)mk.setLatLng([lat,lng]);else{mk=L.marker([lat,lng],{icon:ic,draggable:true}).addTo(map);mk.on('dragend',()=>{const p=mk.getLatLng();setPin(p.lat,p.lng)})}
+  map.setView([lat,lng],Math.max(map.getZoom(),16))}
+ $('#pinmsg').className='pinmsg ok';$('#pinmsg').textContent='✓ تحدد الموقع'+(acc?` (بدقة ${Math.round(acc)} متر)`:'')+'. فيك تسحب الدبوس لتعدله.'}
+function initMap(){if(map||!window.L)return;$('#map').textContent='';
+ map=L.map('map',{zoomControl:true}).setView(CENTER,CONFIG.mapZoom||13);
+ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+ map.on('click',e=>setPin(e.latlng.lat,e.latlng.lng));setTimeout(()=>map.invalidateSize(),200)}
+function locate(){if(!navigator.geolocation){$('#pinmsg').textContent='جهازك ما بيدعم تحديد الموقع، حط الدبوس على الخريطة.';return}
+ $('#pinmsg').className='pinmsg';$('#pinmsg').textContent='جاري تحديد موقعك…';
+ navigator.geolocation.getCurrentPosition(p=>setPin(p.coords.latitude,p.coords.longitude,p.coords.accuracy),
+  ()=>{$('#pinmsg').textContent='ما قدرنا نحدد موقعك. اسمح بالموقع من المتصفح، أو اضغط على الخريطة.'},{enableHighAccuracy:true,timeout:15000,maximumAge:60000})}
+$('#gps').onclick=()=>{initMap();locate()};
+document.querySelectorAll('input[name=how]').forEach(r=>r.addEventListener('change',()=>{const d=document.querySelector('input[name=how]:checked').value==='توصيل';$('#addrBox').hidden=!d;if(d){initMap();if(map)setTimeout(()=>map.invalidateSize(),200)}}));
 const say=t=>{$('#msg').className='msg err';$('#msg').textContent=t};
 
 $('#f').addEventListener('submit',async e=>{e.preventDefault();
@@ -208,15 +236,15 @@ $('#f').addEventListener('submit',async e=>{e.preventDefault();
  if(!ks.length)return say('اختار صنف واحد على الأقل.');
  if(!nm){$('#nm').focus();return say('اكتب اسمك لو سمحت.')}
  if(ph.replace(/\D/g,'').length<7){$('#ph').focus();return say('اكتب رقم تلفون صحيح.')}
- if(how==='توصيل'&&!ad){$('#ad').focus();return say('اكتب عنوان التوصيل.')}
+ if(how==='توصيل'&&!pos){$('#gps').focus();return say('حدد موقع التوصيل: اضغط "استخدم موقعي الحالي" أو حط الدبوس على الخريطة.')}
  try{localStorage.setItem('cl-me',JSON.stringify({n:nm,p:ph}))}catch(_){}
  const items=ks.map(k=>({k,name:all[k].name,qty:cart[k],price:all[k].price,cost:all[k].cost}));
  const total=items.reduce((s,i)=>s+i.price*i.qty,0);const num=String(Math.floor(1000+Math.random()*9000));
- const order={num,source:'web',status:'new',name:nm,phone:ph,how,address:ad,note:nt,items,total,pay:'',createdAt:Date.now(),day:CL.dayKey()};
+ const order={num,source:'web',status:'new',name:nm,phone:ph,how,address:ad,loc:how==='توصيل'?pos:null,note:nt,items,total,pay:'',createdAt:Date.now(),day:CL.dayKey()};
  const btn=$('#send');btn.disabled=true;btn.textContent='جاري الإرسال…';$('#msg').className='';$('#msg').textContent='';
  let ok=false;try{await Promise.race([CL.submitOrder(order),new Promise((_,r)=>setTimeout(()=>r('t'),12000))]);ok=true}catch(_){}
- const body=[`👤 ${nm}`,`📞 ${ph}`,`🛍 ${how}${ad?': '+ad:''}`,'',...items.map(i=>`• ${i.qty} × ${i.name} (${money(i.price*i.qty)})`),'',`💰 المجموع: ${money(total)}`,nt?`📝 ${nt}`:''].join('\n').trim();
- if(ok)CL.notify(`طلب جديد #${num} · ${money(total)}`,body,ph);
+ const body=[`👤 ${nm}`,`📞 ${ph}`,`🛍 ${how}${ad?': '+ad:''}`,order.loc?`📍 https://maps.google.com/?q=${order.loc.lat},${order.loc.lng}`:'','',...items.map(i=>`• ${i.qty} × ${i.name} (${money(i.price*i.qty)})`),'',`💰 المجموع: ${money(total)}`,nt?`📝 ${nt}`:''].join('\n').trim();
+ if(ok)CL.notify(`طلب جديد #${num} · ${money(total)}`,body,ph,order.loc);
  btn.disabled=false;btn.textContent='أرسل الطلب';
  if(ok){cart={};render();$('#nt').value='';$('#form').hidden=true;const d=$('#ok');d.hidden=false;
   d.innerHTML=`<h3>وصل طلبك!</h3><p>رقم طلبك</p><div class="num">#${num}</div><p>المجموع ${esc(money(total))}. بنبلش نجهزه هلأ، وإذا في إشي بنتصل فيك.</p><button type="button" class="send" id="again">طلب جديد</button>`;

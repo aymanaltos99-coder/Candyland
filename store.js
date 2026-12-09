@@ -10,6 +10,8 @@ const CONFIG = {
   dataTopic: 'kshkd-f09660347014b11d',  // قناة بيانات الطلبات لصفحة الأدمن (قبل ربط Firebase)
   whatsapp: '',                      // رقم واتساب مع رمز الدولة بدون + (اختياري)
   delivery: true,
+  mapCenter: [31.9, 35.2],          // مركز الخريطة الافتراضي (حطه على مكان الكشك)
+  mapZoom: 9,
   demoPin: '1234',                   // رمز دخول لوحة الأدمن في وضع التجربة فقط
   imgBase: 'https://meedmenu.com/uploads/products/'
 };
@@ -134,13 +136,13 @@ const api = {
     sessionStorage.setItem('cl-admin', '1'); location.reload();
   },
   signOut() { if (live) return auth.signOut(); sessionStorage.removeItem('cl-admin'); location.reload(); },
-  async notify(title, message, phone) {
+  async notify(title, message, phone, loc) {
     if (!CONFIG.ntfyTopic) return;
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 10000);
     try {
       await fetch('https://ntfy.sh/', { method: 'POST', signal: ctl.signal, body: JSON.stringify({
         topic: CONFIG.ntfyTopic, title, message, priority: 5, tags: ['bell'],
-        actions: phone ? [{ action: 'view', label: 'اتصل بالزبون', url: 'tel:' + phone.replace(/[^\d+]/g, '') }] : [] }) });
+        actions: [phone && { action: 'view', label: 'اتصل بالزبون', url: 'tel:' + phone.replace(/[^\d+]/g, '') }, loc && { action: 'view', label: 'افتح الموقع', url: `https://www.google.com/maps/dir/?api=1&destination=${loc.lat},${loc.lng}` }].filter(Boolean) }) });
     } catch (_) {} finally { clearTimeout(t); }
   }
 };
